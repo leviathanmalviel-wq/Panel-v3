@@ -531,6 +531,7 @@ addSectionTitle(gamesPage, "Money Tycoon")
 createPillToggle(gamesPage, "📦 Upgrade Build [MT]", "AutoBuy",     toggleAutoBuy)
 createPillToggle(gamesPage, "💰 Auto Collect [MT]",  "AutoCollect", toggleAutoCollect)
 
+do
 addSectionTitle(gamesPage, "Survive the Killer [STK]")
 
 local stkStatus = Instance.new("TextLabel", gamesPage)
@@ -977,6 +978,8 @@ createPillToggle(gamesPage, "🛡️ Anti-Killer (Auto TP)", "STK_AntiKiller", f
 		end
 	end)
 end)
+
+end
 
 --// HOME PAGE
 local statusCard = Instance.new("Frame", homePage)
