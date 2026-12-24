@@ -283,7 +283,7 @@ sidebar.BorderSizePixel = 0
 Instance.new("UICorner", sidebar).CornerRadius = UDim.new(0, 10)
 
 local sideLayout = Instance.new("UIListLayout", sidebar)
-sideLayout.Padding = UDim.new(0, 3)
+sideLayout.Padding = UDim.new(0, 2)
 sideLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 local sidePad = Instance.new("UIPadding", sidebar)
 sidePad.PaddingTop = UDim.new(0, 6)
@@ -318,7 +318,7 @@ end
 
 local function createTab(name, icon)
 	local btn = Instance.new("TextButton", sidebar)
-	btn.Size = UDim2.new(0.88, 0, 0, 23)
+	btn.Size = UDim2.new(0.88, 0, 0, 20)
 	btn.BackgroundTransparency = 1
 	btn.Text = " " .. icon .. " " .. name
 	btn.Font = Enum.Font.GothamSemibold
@@ -521,8 +521,7 @@ local gameInfoLbl = Instance.new("TextLabel", gameInfoCard)
 gameInfoLbl.Size = UDim2.new(1, -16, 1, 0)
 gameInfoLbl.Position = UDim2.new(0, 10, 0, 0)
 gameInfoLbl.BackgroundTransparency = 1
-gameInfoLbl.Text = "🎮 PlaceId Saat Ini: " .. tostring(game.PlaceId) .. "
-Pilih fitur sesuai game yang dimainkan"
+gameInfoLbl.Text = "🎮 PlaceId Saat Ini: " .. tostring(game.PlaceId) .. "\nPilih fitur sesuai game yang dimainkan"
 gameInfoLbl.Font = Enum.Font.GothamSemibold
 gameInfoLbl.TextSize = 9
 gameInfoLbl.TextColor3 = COLORS.SUBTEXT
