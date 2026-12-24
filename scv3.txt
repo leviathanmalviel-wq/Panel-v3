@@ -1546,14 +1546,7 @@ local function queueAutoReopen()
 	local qot = (syn and syn.queue_on_teleport) or queue_on_teleport or (fluxus and fluxus.queue_on_teleport)
 	if not qot then return end
 	pcall(function()
-		if isfile and readfile then
-			for _, fname in ipairs({ "scv3.txt", "scv3.lua", "ariel_v3.lua" }) do
-				if isfile(fname) then
-					qot(readfile(fname))
-					return
-				end
-			end
-		end
+		qot('loadstring(game:HttpGet("https://raw.githubusercontent.com/leviathanmalviel-wq/Panel-v3/main/scv3.txt"))()')
 	end)
 end
 
