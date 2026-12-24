@@ -477,6 +477,7 @@ end
 --// CREATE TABS
 local homePage     = createTab("Home",     "🏠")
 local mainPage     = createTab("Main",     "📦")
+local gamesPage    = createTab("Games",    "🎮")
 local movePage     = createTab("Movement", "🏃")
 local tpPage       = createTab("Teleport", "📍")
 local playersPage  = createTab("Players",  "👥")
@@ -507,6 +508,329 @@ local function toggleInfZoom(v)
 	_G.InfiniteZoomEnabled = v
 	LocalPlayer.CameraMaxZoomDistance = v and 10000 or 400
 end
+
+--// GAMES PAGE (FITUR KHUSUS PER GAME)
+local gameInfoCard = Instance.new("Frame", gamesPage)
+gameInfoCard.LayoutOrder = nextOrder(gamesPage)
+gameInfoCard.Size = UDim2.new(0.95, 0, 0, 36)
+gameInfoCard.BackgroundColor3 = COLORS.CARD
+gameInfoCard.BackgroundTransparency = 0.25
+Instance.new("UICorner", gameInfoCard).CornerRadius = UDim.new(0, 8)
+
+local gameInfoLbl = Instance.new("TextLabel", gameInfoCard)
+gameInfoLbl.Size = UDim2.new(1, -16, 1, 0)
+gameInfoLbl.Position = UDim2.new(0, 10, 0, 0)
+gameInfoLbl.BackgroundTransparency = 1
+gameInfoLbl.Text = "🎮 PlaceId Saat Ini: " .. tostring(game.PlaceId) .. "
+Pilih fitur sesuai game yang dimainkan"
+gameInfoLbl.Font = Enum.Font.GothamSemibold
+gameInfoLbl.TextSize = 9
+gameInfoLbl.TextColor3 = COLORS.SUBTEXT
+gameInfoLbl.TextXAlignment = Enum.TextXAlignment.Left
+
+addSectionTitle(gamesPage, "Money Tycoon")
+createPillToggle(gamesPage, "📦 Upgrade Build [MT]", "AutoBuy",     toggleAutoBuy)
+createPillToggle(gamesPage, "💰 Auto Collect [MT]",  "AutoCollect", toggleAutoCollect)
+
+addSectionTitle(gamesPage, "Survive the Killer [STK]")
+
+local stkStatus = Instance.new("TextLabel", gamesPage)
+stkStatus.LayoutOrder = nextOrder(gamesPage)
+stkStatus.Size = UDim2.new(0.95, 0, 0, 16)
+stkStatus.BackgroundTransparency = 1
+stkStatus.Text = "Status STK: Siap"
+stkStatus.Font = Enum.Font.Gotham
+stkStatus.TextSize = 9
+stkStatus.TextColor3 = COLORS.SUBTEXT
+stkStatus.TextXAlignment = Enum.TextXAlignment.Left
+
+local TeamsService = game:GetService("Teams")
+local stkAutoFarm, stkAutoRescue, stkAutoExit, stkAutoKill = false, false, false, false
+local stkFarmTok, stkRescueTok, stkExitTok, stkKillTok = 0, 0, 0, 0
+
+local function stkGetAlive(plr)
+	local char = plr and plr.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	return (hum ~= nil and hum.Health > 0 and hrp ~= nil), hum, hrp
+end
+
+local function stkGetTeams()
+	return TeamsService:FindFirstChild("Killer"), TeamsService:FindFirstChild("Survivor")
+end
+
+-- 1. STK AUTO FARM (LootSpawns)
+local stkLootFolders, stkTargetParts, stkLootDirty = {}, {}, true
+local function stkRegLoot(inst)
+	if not inst:IsA("Folder") or inst.Name ~= "LootSpawns" or stkLootFolders[inst] then return end
+	stkLootFolders[inst] = true
+	stkLootDirty = true
+	inst.DescendantAdded:Connect(function() stkLootDirty = true end)
+	inst.DescendantRemoving:Connect(function() stkLootDirty = true end)
+end
+for _, inst in ipairs(workspace:GetDescendants()) do
+	if inst.Name == "LootSpawns" then stkRegLoot(inst) end
+end
+workspace.DescendantAdded:Connect(function(inst)
+	if inst.Name == "LootSpawns" then stkRegLoot(inst) end
+end)
+
+local function stkScanLoot()
+	local found, seen = {}, {}
+	for folder in pairs(stkLootFolders) do
+		if folder and folder.Parent then
+			for _, loot in ipairs(folder:GetChildren()) do
+				local model = loot:FindFirstChild("Model")
+				local border = model and model:FindFirstChild("Border", true)
+				if border then
+					local pref = border:GetChildren()[3]
+					if pref and pref:IsA("BasePart") and not seen[pref] then
+						seen[pref] = true table.insert(found, pref)
+					end
+					if border:IsA("BasePart") and not seen[border] then
+						seen[border] = true table.insert(found, border)
+					end
+					for _, obj in ipairs(border:GetDescendants()) do
+						if obj:IsA("BasePart") and not seen[obj] then
+							seen[obj] = true table.insert(found, obj)
+						end
+					end
+				end
+			end
+		end
+	end
+	stkTargetParts = found
+	stkLootDirty = false
+end
+
+createPillToggle(gamesPage, "💎 Auto Farm [STK]", "STK_Farm", function(v)
+	stkAutoFarm = v
+	stkFarmTok = stkFarmTok + 1
+	local tok = stkFarmTok
+	if not v then stkStatus.Text = "STK: Auto Farm stop" return end
+	local visited = {}
+	stkStatus.Text = "STK: Cari loot..."
+	task.spawn(function()
+		while stkAutoFarm and tok == stkFarmTok and gui and gui.Parent do
+			local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				if stkLootDirty then stkScanLoot() end
+				local nearest, dist = nil, math.huge
+				for _, part in ipairs(stkTargetParts) do
+					if part and part.Parent and part:IsA("BasePart") and not visited[part] then
+						local d = (part.Position - hrp.Position).Magnitude
+						if d < dist then nearest, dist = part, d end
+					end
+				end
+				if nearest then
+					stkStatus.Text = "STK Farm: " .. nearest.Name
+					hrp.CFrame = nearest.CFrame * CFrame.new(0, 2, 0)
+					task.wait(0.65)
+					if not nearest.Parent then visited[nearest] = nil stkLootDirty = true
+					else visited[nearest] = true end
+				else
+					visited = {}
+					stkStatus.Text = "STK: Refresh loot..."
+					task.wait(0.5)
+				end
+			end
+			task.wait(0.08)
+		end
+	end)
+end)
+
+-- 2. STK AUTO RESCUE + AUTO RETURN
+local stkRescueStartCF = nil
+local function stkFindRescueNode()
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj.Name == "WorldNotificationNode" then
+			if obj:IsA("BasePart") then return obj end
+			local p = obj:FindFirstChildWhichIsA("BasePart", true)
+			if p then return p end
+		end
+	end
+end
+
+local function stkReturnPos()
+	local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if stkRescueStartCF and hrp then hrp.CFrame = stkRescueStartCF end
+	stkRescueStartCF = nil
+end
+
+local setStkRescue
+setStkRescue = createPillToggle(gamesPage, "🩹 Auto Rescue [STK]", "STK_Rescue", function(v)
+	stkAutoRescue = v
+	stkRescueTok = stkRescueTok + 1
+	local tok = stkRescueTok
+	if not v then stkReturnPos() stkStatus.Text = "STK: Rescue stop" return end
+	local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if not hrp then
+		stkAutoRescue = false
+		if setStkRescue then setStkRescue(false) end
+		stkStatus.Text = "STK: Karakter hilang"
+		return
+	end
+	stkRescueStartCF = hrp.CFrame
+	stkStatus.Text = "STK: Cari teman downed..."
+	task.spawn(function()
+		local target, missingSince = nil, nil
+		while stkAutoRescue and tok == stkRescueTok and gui and gui.Parent do
+			local node = stkFindRescueNode()
+			hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				if node then
+					target = node
+					missingSince = nil
+					hrp.CFrame = node.CFrame * CFrame.new(0, 2, 0)
+					stkStatus.Text = "STK: Rescue target ketemu"
+				elseif target then
+					missingSince = missingSince or os.clock()
+					if os.clock() - missingSince >= 1.5 then break end
+				end
+			end
+			task.wait(0.2)
+		end
+		if tok == stkRescueTok and stkAutoRescue then
+			stkReturnPos()
+			stkAutoRescue = false
+			if setStkRescue then setStkRescue(false) end
+			stkStatus.Text = "STK: Rescue selesai (Auto Return)"
+		end
+	end)
+end)
+
+-- 3. STK AUTO ESCAPE (Exit Door1)
+local stkExitDirty, stkExitLast, stkExitList = true, 0, {}
+local function stkValidExit(obj)
+	if not obj or obj.Name ~= "Door1" then return false end
+	local dw = obj.Parent
+	local gw = dw and dw.Parent
+	local ex = gw and gw.Parent
+	return dw and dw.Name == "Doorway" and gw and gw.Name == "ExitGateway" and ex and ex.Name == "Exits"
+end
+local function stkScanExits()
+	local f = {}
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if obj.Name == "Door1" and stkValidExit(obj) then table.insert(f, obj) end
+	end
+	stkExitList = f
+	stkExitDirty = false
+	stkExitLast = os.clock()
+end
+workspace.DescendantAdded:Connect(function(o)
+	if o.Name == "Door1" or o.Name == "Doorway" or o.Name == "ExitGateway" or o.Name == "Exits" then stkExitDirty = true end
+end)
+workspace.DescendantRemoving:Connect(function(o)
+	if o.Name == "Door1" or o.Name == "Doorway" or o.Name == "ExitGateway" or o.Name == "Exits" then stkExitDirty = true end
+end)
+
+createPillToggle(gamesPage, "🚪 Auto Escape [STK]", "STK_Exit", function(v)
+	stkAutoExit = v
+	stkExitTok = stkExitTok + 1
+	local tok = stkExitTok
+	if not v then stkStatus.Text = "STK: Auto Escape stop" return end
+	stkExitDirty = true
+	stkStatus.Text = "STK: Cari pintu exit..."
+	task.spawn(function()
+		while stkAutoExit and tok == stkExitTok and gui and gui.Parent do
+			local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if hrp then
+				if stkExitDirty or (os.clock() - stkExitLast) > 1.5 then stkScanExits() end
+				local bestCF, bestD = nil, math.huge
+				for _, obj in ipairs(stkExitList) do
+					if obj and obj.Parent and stkValidExit(obj) then
+						local cf
+						if obj:IsA("BasePart") then cf = obj.CFrame
+						elseif obj:IsA("Model") then local ok, res = pcall(function() return obj:GetPivot() end) if ok then cf = res end
+						else local p = obj:FindFirstChildWhichIsA("BasePart", true) cf = p and p.CFrame end
+						if cf then
+							local d = (cf.Position - hrp.Position).Magnitude
+							if d < bestD then bestCF, bestD = cf, d end
+						end
+					end
+				end
+				if bestCF then
+					hrp.CFrame = bestCF * CFrame.new(0, 0, 1)
+					stkStatus.Text = "STK: Escape ke Door1!"
+				else
+					stkStatus.Text = "STK: Exit belum kebuka..."
+				end
+			end
+			task.wait(0.2)
+		end
+	end)
+end)
+
+-- 4. STK AUTO KILL (Killer Only)
+local setStkKill
+setStkKill = createPillToggle(gamesPage, "🔪 Auto Kill [STK]", "STK_Kill", function(v)
+	stkAutoKill = v
+	stkKillTok = stkKillTok + 1
+	local tok = stkKillTok
+	if not v then stkStatus.Text = "STK: Auto Kill stop" return end
+	local kTeam, sTeam = stkGetTeams()
+	if not kTeam or not sTeam or LocalPlayer.Team ~= kTeam then
+		stkAutoKill = false
+		if setStkKill then setStkKill(false) end
+		stkStatus.Text = "STK: Khusus role Killer!"
+		return
+	end
+	stkStatus.Text = "STK: Cari survivor..."
+	task.spawn(function()
+		local tried = {}
+		while stkAutoKill and tok == stkKillTok and gui and gui.Parent do
+			if LocalPlayer.Team ~= kTeam then stkStatus.Text = "STK: Role Killer selesai" break end
+			local chosen
+			for _, t in ipairs(sTeam:GetPlayers()) do
+				if t ~= LocalPlayer and not tried[t] then
+					local alive, _, tRoot = stkGetAlive(t)
+					if alive then chosen = { plr = t, root = tRoot } break end
+				end
+			end
+			if not chosen then stkStatus.Text = "STK: Tidak ada survivor tersisa" break end
+			local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if myRoot and chosen.root then
+				stkStatus.Text = "STK Kill: " .. chosen.plr.Name
+				myRoot.CFrame = chosen.root.CFrame * CFrame.new(0, 0, 2)
+				local st = os.clock()
+				while stkAutoKill and tok == stkKillTok and (os.clock() - st) < 2 do
+					local alive = stkGetAlive(chosen.plr)
+					if not alive or chosen.plr.Team ~= sTeam then break end
+					task.wait(0.05)
+				end
+				tried[chosen.plr] = true
+			end
+			task.wait(0.05)
+		end
+		if tok == stkKillTok and stkAutoKill then
+			stkAutoKill = false
+			if setStkKill then setStkKill(false) end
+		end
+	end)
+end)
+
+-- 5. WORKAROUND DOWNED: TP ke Survivor terdekat biar di-revive
+createButton(gamesPage, "🆘 Minta Revive (TP Teman)", nil, function()
+	local _, sTeam = stkGetTeams()
+	local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if not sTeam or not myRoot then stkStatus.Text = "STK: Tim survivor tidak ketemu" return end
+	local best, bestD = nil, math.huge
+	for _, plr in ipairs(sTeam:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			local alive, _, tRoot = stkGetAlive(plr)
+			if alive then
+				local d = (tRoot.Position - myRoot.Position).Magnitude
+				if d < bestD then best, bestD = { plr = plr, root = tRoot }, d end
+			end
+		end
+	end
+	if best then
+		myRoot.CFrame = best.root.CFrame * CFrame.new(0, 2, 2)
+		stkStatus.Text = "STK: TP ke " .. best.plr.Name
+	else
+		stkStatus.Text = "STK: Tidak ada teman hidup"
+	end
+end)
 
 --// HOME PAGE
 local statusCard = Instance.new("Frame", homePage)
@@ -1638,7 +1962,7 @@ makeSrvBtn("🔥 Busy",  0.68, 0.32, "Busy")
 
 --// GLOBAL SEARCH FILTER (LINTAS SEMUA TAB)
 if globalSearch then
-	local searchOrder = { "Movement", "Main", "Teleport", "Players", "ESP", "Spectate", "Settings", "Home" }
+	local searchOrder = { "Games", "Movement", "Main", "Teleport", "Players", "ESP", "Spectate", "Settings", "Home" }
 	globalSearch:GetPropertyChangedSignal("Text"):Connect(function()
 		local q = globalSearch.Text:lower():gsub("^%s+", ""):gsub("%s+$", "")
 		local firstMatchedTab = nil
