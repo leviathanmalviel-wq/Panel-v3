@@ -831,6 +831,153 @@ createButton(gamesPage, "🆘 Minta Revive (TP Teman)", nil, function()
 	end
 end)
 
+-- 6. ESP KHUSUS KILLER (MERAH + JARAK)
+local stkKillerESP = false
+local stkKillerHighlights = {}
+
+local function stkClearKillerESP()
+	for plr, obj in pairs(stkKillerHighlights) do
+		if obj.hl then pcall(function() obj.hl:Destroy() end) end
+		if obj.bill then pcall(function() obj.bill:Destroy() end) end
+		stkKillerHighlights[plr] = nil
+	end
+end
+
+createPillToggle(gamesPage, "🔴 ESP Killer [STK]", "STK_KillerESP", function(v)
+	stkKillerESP = v
+	if not v then
+		stkClearKillerESP()
+		stkStatus.Text = "STK: ESP Killer off"
+		return
+	end
+	stkStatus.Text = "STK: ESP Killer aktif"
+	task.spawn(function()
+		while stkKillerESP and gui and gui.Parent do
+			local kTeam = stkGetTeams()
+			local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if kTeam then
+				-- Bersihkan player yang sudah bukan killer
+				for plr, obj in pairs(stkKillerHighlights) do
+					if not plr.Parent or plr.Team ~= kTeam or not plr.Character then
+						if obj.hl then pcall(function() obj.hl:Destroy() end) end
+						if obj.bill then pcall(function() obj.bill:Destroy() end) end
+						stkKillerHighlights[plr] = nil
+					end
+				end
+				-- Pasang / update highlight di killer
+				for _, plr in ipairs(kTeam:GetPlayers()) do
+					if plr ~= LocalPlayer and plr.Character then
+						local char = plr.Character
+						local hrp = char:FindFirstChild("HumanoidRootPart")
+						local head = char:FindFirstChild("Head") or hrp
+						local data = stkKillerHighlights[plr]
+						if not data or not data.hl or data.hl.Parent ~= char then
+							if data then
+								if data.hl then pcall(function() data.hl:Destroy() end) end
+								if data.bill then pcall(function() data.bill:Destroy() end) end
+							end
+							local hl = Instance.new("Highlight", char)
+							hl.Name = "STK_Killer_HL"
+							hl.FillColor = Color3.fromRGB(255, 25, 45)
+							hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+							hl.FillTransparency = 0.25
+							hl.OutlineTransparency = 0
+							hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+
+							local bill = nil
+							if head then
+								bill = Instance.new("BillboardGui", head)
+								bill.Name = "STK_Killer_Bill"
+								bill.Size = UDim2.new(0, 120, 0, 26)
+								bill.AlwaysOnTop = true
+								bill.StudsOffset = Vector3.new(0, 3.2, 0)
+								local txt = Instance.new("TextLabel", bill)
+								txt.Name = "Txt"
+								txt.Size = UDim2.new(1, 0, 1, 0)
+								txt.BackgroundTransparency = 1
+								txt.Font = Enum.Font.GothamBold
+								txt.TextSize = 11
+								txt.TextColor3 = Color3.fromRGB(255, 60, 75)
+								txt.TextStrokeTransparency = 0
+								txt.Text = "🔪 KILLER"
+							end
+							data = { hl = hl, bill = bill }
+							stkKillerHighlights[plr] = data
+						end
+						if data.bill and data.bill:FindFirstChild("Txt") and hrp and myRoot then
+							local dist = math.floor((myRoot.Position - hrp.Position).Magnitude)
+							data.bill.Txt.Text = "🔪 KILLER [" .. dist .. "m]"
+						end
+					end
+				end
+			end
+			task.wait(0.25)
+		end
+		stkClearKillerESP()
+	end)
+end)
+
+-- 7. ANTI-KILLER (AUTO TELEPORT AMAN SAAT KILLER DEKAT)
+local stkAntiKiller = false
+local stkSafeRadius = 35
+local stkLastDodge = 0
+
+createPillToggle(gamesPage, "🛡️ Anti-Killer (Auto TP)", "STK_AntiKiller", function(v)
+	stkAntiKiller = v
+	if not v then stkStatus.Text = "STK: Anti-Killer off" return end
+	stkStatus.Text = "STK: Jaga jarak > " .. stkSafeRadius .. "m"
+	task.spawn(function()
+		while stkAntiKiller and gui and gui.Parent do
+			local kTeam, sTeam = stkGetTeams()
+			local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if kTeam and myRoot and LocalPlayer.Team ~= kTeam then
+				local closestKiller, closestDist = nil, math.huge
+				for _, k in ipairs(kTeam:GetPlayers()) do
+					if k ~= LocalPlayer then
+						local alive, _, kRoot = stkGetAlive(k)
+						if alive then
+							local d = (myRoot.Position - kRoot.Position).Magnitude
+							if d < closestDist then
+								closestKiller = kRoot
+								closestDist = d
+							end
+						end
+					end
+				end
+
+				if closestKiller and closestDist <= stkSafeRadius and (os.clock() - stkLastDodge) >= 1.5 then
+					stkLastDodge = os.clock()
+					local bestSpot, maxDist = nil, -1
+					if sTeam then
+						for _, ally in ipairs(sTeam:GetPlayers()) do
+							if ally ~= LocalPlayer then
+								local alive, _, aRoot = stkGetAlive(ally)
+								if alive then
+									local dk = (aRoot.Position - closestKiller.Position).Magnitude
+									if dk > maxDist then
+										maxDist = dk
+										bestSpot = aRoot.CFrame * CFrame.new(0, 2, 2)
+									end
+								end
+							end
+						end
+					end
+					if bestSpot then
+						myRoot.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+						myRoot.CFrame = bestSpot
+						stkStatus.Text = "STK: Kabur dari killer! (" .. math.floor(closestDist) .. "m)"
+					elseif SavedSpawnCFrame then
+						myRoot.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+						myRoot.CFrame = SavedSpawnCFrame
+						stkStatus.Text = "STK: TP Spawn aman!"
+					end
+				end
+			end
+			task.wait(0.15)
+		end
+	end)
+end)
+
 --// HOME PAGE
 local statusCard = Instance.new("Frame", homePage)
 statusCard.LayoutOrder = nextOrder(statusCard.Parent)
