@@ -699,29 +699,75 @@ setStkRescue = createPillToggle(gamesPage, "🩹 Auto Rescue [STK]", "STK_Rescue
 	end)
 end)
 
--- 3. STK AUTO ESCAPE (Exit Door1)
+-- 3. STK AUTO ESCAPE (Smart Fallback + Auto Touch)
 local stkExitDirty, stkExitLast, stkExitList = true, 0, {}
-local function stkValidExit(obj)
-	if not obj or obj.Name ~= "Door1" then return false end
-	local dw = obj.Parent
-	local gw = dw and dw.Parent
-	local ex = gw and gw.Parent
-	return dw and dw.Name == "Doorway" and gw and gw.Name == "ExitGateway" and ex and ex.Name == "Exits"
-end
-local function stkScanExits()
-	local f = {}
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj.Name == "Door1" and stkValidExit(obj) then table.insert(f, obj) end
+local function stkGetCF(obj)
+	if not obj then return nil, nil end
+	if obj:IsA("BasePart") then return obj.CFrame, obj end
+	if obj:IsA("Model") then
+		local ok, res = pcall(function() return obj:GetPivot() end)
+		local p = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+		return (ok and res) or (p and p.CFrame), p
 	end
-	stkExitList = f
+	local p = obj:FindFirstChildWhichIsA("BasePart", true)
+	return p and p.CFrame, p
+end
+
+local function stkValidExit(obj)
+	if not obj then return false end
+	if obj.Name == "Door1" then
+		local dw = obj.Parent
+		local gw = dw and dw.Parent
+		local ex = gw and gw.Parent
+		if dw and dw.Name == "Doorway" and gw and gw.Name == "ExitGateway" and ex and ex.Name == "Exits" then
+			return true
+		end
+	end
+	return false
+end
+
+local function stkScanExits()
+	local strict, fallback, seen = {}, {}, {}
+	local function add(list, obj)
+		if obj and not seen[obj] then
+			seen[obj] = true
+			table.insert(list, obj)
+		end
+	end
+
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		local n = obj.Name:lower()
+		-- Prioritas 1: jalur asli Door1
+		if obj.Name == "Door1" and stkValidExit(obj) then
+			add(strict, obj)
+		-- Prioritas 2: isi folder Exits / ExitGateway / Escape
+		elseif (n == "exits" or n == "exitgateway" or n == "exitdoors") and (obj:IsA("Folder") or obj:IsA("Model")) then
+			for _, sub in ipairs(obj:GetDescendants()) do
+				local sn = sub.Name:lower()
+				if sub:IsA("BasePart") and (sn:find("door") or sn:find("exit") or sn:find("escape") or sn:find("gate") or sn:find("trigger") or sub:FindFirstChildOfClass("TouchTransmitter")) then
+					add(fallback, sub)
+				end
+			end
+		-- Prioritas 3: part bernama exit/escape dengan TouchTransmitter atau ProximityPrompt
+		elseif obj:IsA("BasePart") and (n:find("exit") or n:find("escape")) then
+			if obj:FindFirstChildOfClass("TouchTransmitter") or obj:FindFirstChildOfClass("ProximityPrompt") then
+				add(fallback, obj)
+			end
+		end
+	end
+
+	stkExitList = (#strict > 0) and strict or fallback
 	stkExitDirty = false
 	stkExitLast = os.clock()
 end
+
 workspace.DescendantAdded:Connect(function(o)
-	if o.Name == "Door1" or o.Name == "Doorway" or o.Name == "ExitGateway" or o.Name == "Exits" then stkExitDirty = true end
+	local n = o.Name:lower()
+	if n:find("door") or n:find("exit") or n:find("escape") then stkExitDirty = true end
 end)
 workspace.DescendantRemoving:Connect(function(o)
-	if o.Name == "Door1" or o.Name == "Doorway" or o.Name == "ExitGateway" or o.Name == "Exits" then stkExitDirty = true end
+	local n = o.Name:lower()
+	if n:find("door") or n:find("exit") or n:find("escape") then stkExitDirty = true end
 end)
 
 createPillToggle(gamesPage, "🚪 Auto Escape [STK]", "STK_Exit", function(v)
@@ -736,27 +782,37 @@ createPillToggle(gamesPage, "🚪 Auto Escape [STK]", "STK_Exit", function(v)
 			local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
 			if hrp then
 				if stkExitDirty or (os.clock() - stkExitLast) > 1.5 then stkScanExits() end
-				local bestCF, bestD = nil, math.huge
+				local bestCF, bestPart, bestD = nil, nil, math.huge
 				for _, obj in ipairs(stkExitList) do
-					if obj and obj.Parent and stkValidExit(obj) then
-						local cf
-						if obj:IsA("BasePart") then cf = obj.CFrame
-						elseif obj:IsA("Model") then local ok, res = pcall(function() return obj:GetPivot() end) if ok then cf = res end
-						else local p = obj:FindFirstChildWhichIsA("BasePart", true) cf = p and p.CFrame end
+					if obj and obj.Parent then
+						local cf, part = stkGetCF(obj)
 						if cf then
 							local d = (cf.Position - hrp.Position).Magnitude
-							if d < bestD then bestCF, bestD = cf, d end
+							if d < bestD then bestCF, bestPart, bestD = cf, part, d end
 						end
 					end
 				end
 				if bestCF then
-					hrp.CFrame = bestCF * CFrame.new(0, 0, 1)
-					stkStatus.Text = "STK: Escape ke Door1!"
+					-- Hindari spam TP kalau sudah menempel di pintu
+					if bestD > 5 then
+						hrp.AssemblyLinearVelocity = Vector3.new(0, 0, 0)
+						hrp.CFrame = bestCF * CFrame.new(0, 2, 0)
+					end
+					-- Paksa trigger touch kalau tersedia
+					if bestPart and bestPart:IsA("BasePart") and firetouchinterest then
+						pcall(firetouchinterest, hrp, bestPart, 0)
+						task.wait(0.05)
+						pcall(firetouchinterest, hrp, bestPart, 1)
+					end
+					if bestPart and bestPart:FindFirstChildOfClass("ProximityPrompt") and fireproximityprompt then
+						pcall(fireproximityprompt, bestPart:FindFirstChildOfClass("ProximityPrompt"))
+					end
+					stkStatus.Text = "STK: Escape ke " .. (bestPart and bestPart.Name or "Exit") .. " (" .. math.floor(bestD) .. "m)"
 				else
-					stkStatus.Text = "STK: Exit belum kebuka..."
+					stkStatus.Text = "STK: Exit belum kebuka (" .. #stkExitList .. ")"
 				end
 			end
-			task.wait(0.2)
+			task.wait(0.3)
 		end
 	end)
 end)
@@ -915,6 +971,99 @@ createPillToggle(gamesPage, "🔴 ESP Killer [STK]", "STK_KillerESP", function(v
 			task.wait(0.25)
 		end
 		stkClearKillerESP()
+	end)
+end)
+
+-- 6B. ESP KHUSUS SURVIVOR (HIJAU + JARAK + STATUS)
+local stkSurvivorESP = false
+local stkSurvivorHighlights = {}
+
+local function stkClearSurvivorESP()
+	for plr, obj in pairs(stkSurvivorHighlights) do
+		if obj.hl then pcall(function() obj.hl:Destroy() end) end
+		if obj.bill then pcall(function() obj.bill:Destroy() end) end
+		stkSurvivorHighlights[plr] = nil
+	end
+end
+
+createPillToggle(gamesPage, "🟢 ESP Survivor [STK]", "STK_SurvivorESP", function(v)
+	stkSurvivorESP = v
+	if not v then
+		stkClearSurvivorESP()
+		stkStatus.Text = "STK: ESP Survivor off"
+		return
+	end
+	stkStatus.Text = "STK: ESP Survivor aktif"
+	task.spawn(function()
+		while stkSurvivorESP and gui and gui.Parent do
+			local _, sTeam = stkGetTeams()
+			local myRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+			if sTeam then
+				for plr, obj in pairs(stkSurvivorHighlights) do
+					if not plr.Parent or plr.Team ~= sTeam or not plr.Character then
+						if obj.hl then pcall(function() obj.hl:Destroy() end) end
+						if obj.bill then pcall(function() obj.bill:Destroy() end) end
+						stkSurvivorHighlights[plr] = nil
+					end
+				end
+				for _, plr in ipairs(sTeam:GetPlayers()) do
+					if plr ~= LocalPlayer and plr.Character then
+						local char = plr.Character
+						local hum = char:FindFirstChildOfClass("Humanoid")
+						local hrp = char:FindFirstChild("HumanoidRootPart")
+						local head = char:FindFirstChild("Head") or hrp
+						local isAlive = hum and hum.Health > 0
+						local isDowned = isAlive and (hum.Health <= 15 or char:FindFirstChild("WorldNotificationNode", true) ~= nil)
+						local fillCol = isDowned and Color3.fromRGB(255, 190, 30) or Color3.fromRGB(35, 220, 110)
+
+						local data = stkSurvivorHighlights[plr]
+						if not data or not data.hl or data.hl.Parent ~= char then
+							if data then
+								if data.hl then pcall(function() data.hl:Destroy() end) end
+								if data.bill then pcall(function() data.bill:Destroy() end) end
+							end
+							local hl = Instance.new("Highlight", char)
+							hl.Name = "STK_Survivor_HL"
+							hl.FillColor = fillCol
+							hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+							hl.FillTransparency = 0.35
+							hl.OutlineTransparency = 0
+							hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+
+							local bill = nil
+							if head then
+								bill = Instance.new("BillboardGui", head)
+								bill.Name = "STK_Survivor_Bill"
+								bill.Size = UDim2.new(0, 130, 0, 26)
+								bill.AlwaysOnTop = true
+								bill.StudsOffset = Vector3.new(0, 3.2, 0)
+								local txt = Instance.new("TextLabel", bill)
+								txt.Name = "Txt"
+								txt.Size = UDim2.new(1, 0, 1, 0)
+								txt.BackgroundTransparency = 1
+								txt.Font = Enum.Font.GothamBold
+								txt.TextSize = 10
+								txt.TextColor3 = fillCol
+								txt.TextStrokeTransparency = 0
+								txt.Text = plr.Name
+							end
+							data = { hl = hl, bill = bill }
+							stkSurvivorHighlights[plr] = data
+						end
+
+						if data.hl then data.hl.FillColor = fillCol end
+						if data.bill and data.bill:FindFirstChild("Txt") and hrp and myRoot then
+							local dist = math.floor((myRoot.Position - hrp.Position).Magnitude)
+							local tag = isDowned and "🆘 DOWNED " or "🟢 "
+							data.bill.Txt.TextColor3 = fillCol
+							data.bill.Txt.Text = tag .. plr.Name .. " [" .. dist .. "m]"
+						end
+					end
+				end
+			end
+			task.wait(0.3)
+		end
+		stkClearSurvivorESP()
 	end)
 end)
 
