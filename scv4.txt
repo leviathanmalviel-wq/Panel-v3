@@ -1135,6 +1135,7 @@ local SavedSpawnCFrame = nil
 local startFly, stopFly, doServerHop
 
 --// HOME PAGE v4 (KTP + GAME INFO + STATS + FAST BUTTONS DETAIL)
+do
 local MarketplaceService = game:GetService("MarketplaceService")
 local StatsService = game:GetService("Stats")
 local homeJoinTime = os.time()
@@ -1690,6 +1691,8 @@ end)
 addFastCard("🔥", "Busy", nil, "Busy", function()
 	if doServerHop then doServerHop("Busy") end
 end)
+
+end
 
 --// MAIN PAGE
 addSectionTitle(mainPage, "Main Features")
