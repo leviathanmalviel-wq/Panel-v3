@@ -1131,7 +1131,7 @@ end)
 end
 
 --// FORWARD DECLARES FOR HOME
--- SavedSpawnCFrame sudah di-declare di atas = nil
+local SavedSpawnCFrame = nil
 local startFly, stopFly, doServerHop
 
 --// HOME PAGE (KTP PROFIL + GAME INFO + STATS + FAST BUTTONS)
@@ -1697,7 +1697,7 @@ stInput.FocusLost:Connect(function() setStuds(tonumber(stInput.Text) or _G.Click
 stMinus.MouseButton1Click:Connect(function() setStuds(_G.ClickTPStuds - 1) end)
 stPlus.MouseButton1Click:Connect(function() setStuds(_G.ClickTPStuds + 1) end)
 
-local SavedSpawnCFrame
+-- SavedSpawnCFrame memakai variabel di atas
 task.spawn(function()
 	task.wait(1.5)
 	if RootPart then
@@ -2495,7 +2495,7 @@ local function queueAutoReopen()
 	local qot = (syn and syn.queue_on_teleport) or queue_on_teleport or (fluxus and fluxus.queue_on_teleport)
 	if not qot then return end
 	pcall(function()
-		qot('loadstring(game:HttpGet("https://raw.githubusercontent.com/leviathanmalviel-wq/Panel-v3/main/scv3.txt"))()')
+		qot('loadstring(game:HttpGet("https://raw.githubusercontent.com/leviathanmalviel-wq/Panel-v3/main/scv3_home.txt"))()')
 	end)
 end
 
