@@ -1851,16 +1851,19 @@ RefreshSpectateUI = function()
 
 			local row = Instance.new("Frame", specScroll)
 			row.Size = UDim2.new(1, -4, 0, 24)
-			row.BackgroundColor3 = COLORS.OFF
+			row.BackgroundColor3 = isWatching and AccentColor or COLORS.OFF
+			row.BackgroundTransparency = isWatching and 0.65 or 0
 			row.BorderSizePixel = 0
 			Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
 
-			-- Border indikator player yang sedang ditonton
+			-- Garis aksen tipis di dalam sisi kiri (anti kepotong)
 			if isWatching then
-				local st = Instance.new("UIStroke", row)
-				st.Thickness = 1.6
-				st.Color = AccentColor
-				st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+				local bar = Instance.new("Frame", row)
+				bar.Size = UDim2.new(0, 3, 1, -6)
+				bar.Position = UDim2.new(0, 2, 0, 3)
+				bar.BackgroundColor3 = AccentColor
+				bar.BorderSizePixel = 0
+				Instance.new("UICorner", bar).CornerRadius = UDim.new(1, 0)
 			end
 
 			-- Klik nama untuk Spectate
@@ -1871,10 +1874,10 @@ RefreshSpectateUI = function()
 			nameBtn.Text = (isWatching and "🟢 " or "👁 ") .. plr.Name
 			nameBtn.Font = isWatching and Enum.Font.GothamBold or Enum.Font.GothamSemibold
 			nameBtn.TextSize = 9
-			nameBtn.TextColor3 = isWatching and AccentColor or COLORS.TEXT
+			nameBtn.TextColor3 = isWatching and Color3.new(1, 1, 1) or COLORS.TEXT
 			nameBtn.TextXAlignment = Enum.TextXAlignment.Left
 			nameBtn.TextTruncate = Enum.TextTruncate.AtEnd
-			Instance.new("UIPadding", nameBtn).PaddingLeft = UDim.new(0, 6)
+			Instance.new("UIPadding", nameBtn).PaddingLeft = UDim.new(0, isWatching and 10 or 6)
 
 			nameBtn.MouseButton1Click:Connect(function()
 				if plr.Character and plr.Character:FindFirstChildOfClass("Humanoid") then
